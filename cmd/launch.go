@@ -52,6 +52,19 @@ func resolveLaunchTemplate(ec2Client *ec2.EC2, namePrefix string) *ec2.LaunchTem
 	return candidates[0]
 }
 
+// templateVersion picks the launch template version when --version isn't given. A --run launch does real work, so it
+// uses the deployed ($Default) version; a plain launch takes $Latest.
+func templateVersion(requested string, isRun bool) string {
+	switch {
+	case requested != "":
+		return requested
+	case isRun:
+		return "$Default"
+	default:
+		return "$Latest"
+	}
+}
+
 // nolint: gochecknoglobals,gomnd
 var launchCmd = &cobra.Command{
 	Use:   "launch account template-name [keypair-name [subnet-id]]",
@@ -63,8 +76,9 @@ will be used.
 
 With --run, the instance runs the command with bash as root, logs its exit
 status, and powers off (which terminates it). keypair-name is optional then, and
-the template's key is used. The command doesn't get the service's config by
-itself; start a unit that has it, e.g.
+the template's key is used. It launches the template's $Default (deployed)
+version unless --version says otherwise. The command doesn't get the service's
+config by itself; start a unit that has it, e.g.
 --run 'systemctl start teak-rake@db:version'.`,
 	Args: func(cmd *cobra.Command, args []string) error {
 		minArgs := 3 // nolint: mnd
@@ -105,9 +119,7 @@ itself; start a unit that has it, e.g.
 
 		ec2Client := ec2.New(details.Session, details.Config)
 
-		if launchVersion == "" {
-			launchVersion = "$Latest"
-		}
+		version := templateVersion(launchVersion, isRun)
 
 		var instanceType *string
 		if launchType != "" {
@@ -120,7 +132,7 @@ itself; start a unit that has it, e.g.
 		input := ec2.RunInstancesInput{
 			LaunchTemplate: &ec2.LaunchTemplateSpecification{
 				LaunchTemplateName: &name,
-				Version:            aws.String(launchVersion),
+				Version:            aws.String(version),
 			},
 			InstanceType:                      instanceType,
 			InstanceInitiatedShutdownBehavior: aws.String("terminate"),
@@ -131,7 +143,7 @@ itself; start a unit that has it, e.g.
 			SubnetId: subnetID,
 		}
 		if isRun {
-			userData, err := runUserData(ec2Client, name, launchVersion, launchRun)
+			userData, err := runUserData(ec2Client, name, version, launchRun)
 			if err != nil {
 				util.Fatal(1, err)
 			}
@@ -215,7 +227,7 @@ var (
 // nolint: gochecknoinits
 func init() {
 	rootCmd.AddCommand(launchCmd)
-	launchCmd.Flags().StringVarP(&launchVersion, "version", "", "", "Version of launch template to use (default: $Latest)")
+	launchCmd.Flags().StringVarP(&launchVersion, "version", "", "", "Version of launch template to use (default: $Latest, or $Default with --run)")
 	launchCmd.Flags().StringVarP(&launchType, "type", "", "", "Instance type to launch (default from launch template)")
 	launchCmd.Flags().StringVarP(&launchRun, "run", "", "", "Run this command on the instance with bash, then power off")
 	launchCmd.Flags().Int64VarP(&volumeSize, "size", "", 0, "Size of EBS volume in GB (omit for default)")

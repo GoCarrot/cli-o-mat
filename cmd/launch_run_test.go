@@ -131,6 +131,22 @@ func TestRunScriptPassesCommandVerbatim(t *testing.T) {
 	}
 }
 
+func TestTemplateVersion(t *testing.T) {
+	for _, c := range []struct {
+		requested string
+		isRun     bool
+		want      string
+	}{
+		{"", true, "$Default"},
+		{"", false, "$Latest"},
+		{"7", true, "7"},
+	} {
+		if got := templateVersion(c.requested, c.isRun); got != c.want {
+			t.Errorf("templateVersion(%q, %v) = %q, want %q", c.requested, c.isRun, got, c.want)
+		}
+	}
+}
+
 func TestLaunchArgs(t *testing.T) {
 	check := func(run bool, args []string) error {
 		if run {
