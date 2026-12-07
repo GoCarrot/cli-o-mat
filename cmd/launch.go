@@ -7,6 +7,7 @@ import (
 
 	"github.com/aws/aws-sdk-go/aws"
 	"github.com/aws/aws-sdk-go/service/ec2"
+	"github.com/cockroachdb/errors"
 	"github.com/spf13/cobra"
 
 	"github.com/SixtyAI/cli-o-mat/awsutil"
@@ -53,21 +54,48 @@ func resolveLaunchTemplate(ec2Client *ec2.EC2, namePrefix string) *ec2.LaunchTem
 
 // nolint: gochecknoglobals,gomnd
 var launchCmd = &cobra.Command{
-	Use:   "launch account template-name keypair-name [subnet-id]",
+	Use:   "launch account template-name [keypair-name [subnet-id]]",
 	Short: "Launch an EC2 instance from a launch template.",
 	Long: `Launch an EC2 instance from a launch template.
 
 If you don't specify a subnet-id, the default subnet from the launch template
-will be used.`,
-	Args: cobra.RangeArgs(3, 4), // nolint: mnd
-	Run: func(_ *cobra.Command, args []string) {
+will be used.
+
+With --task, the instance runs one rake task through teak-rake@ under the
+service's config, logs the exit status, and powers off (which terminates it).
+keypair-name is optional then, and the template's key is used. A rake launch
+template launched without --task boots and sits idle.`,
+	Args: func(cmd *cobra.Command, args []string) error {
+		minArgs := 3 // nolint: mnd
+		if cmd.Flags().Changed("task") {
+			minArgs = 2 // nolint: mnd
+		}
+
+		if len(args) < minArgs || len(args) > 4 { // nolint: mnd
+			return errors.Newf("accepts between %d and 4 arg(s), received %d", minArgs, len(args))
+		}
+
+		return nil
+	},
+	Run: func(cmd *cobra.Command, args []string) {
 		accountName := args[0]
 		namePrefix := args[1]
-		keypair := args[2]
+
+		var keypair *string
+		if len(args) >= 3 { // nolint: mnd
+			keypair = aws.String(args[2])
+		}
 
 		var subnetID *string
 		if len(args) == 4 { // nolint: mnd
 			subnetID = aws.String(args[3])
+		}
+
+		isTask := cmd.Flags().Changed("task")
+		if isTask {
+			if err := validateTask(launchTask); err != nil {
+				util.Fatal(1, err)
+			}
 		}
 
 		omat := loadOmatConfig(accountName)
@@ -95,12 +123,21 @@ will be used.`,
 			},
 			InstanceType:                      instanceType,
 			InstanceInitiatedShutdownBehavior: aws.String("terminate"),
-			KeyName:                           aws.String(keypair),
+			KeyName:                           keypair,
 
 			MinCount: aws.Int64(1),
 			MaxCount: aws.Int64(1),
 			SubnetId: subnetID,
 		}
+		if isTask {
+			userData, err := taskUserData(ec2Client, name, launchVersion, launchTask)
+			if err != nil {
+				util.Fatal(1, err)
+			}
+
+			input.UserData = userData
+		}
+
 		if volumeSize > 0 {
 			input.BlockDeviceMappings = []*ec2.BlockDeviceMapping{
 				{
@@ -122,6 +159,14 @@ will be used.`,
 		}
 
 		fmt.Printf("Launching instance %s...\n", aws.StringValue(resp.Instances[0].InstanceId))
+
+		if isTask {
+			// Rake templates usually live in private subnets, so there's no public IP to wait for.
+			fmt.Printf("Running task %q; it powers off when done. Output and exit status go to the service's CloudWatch logs.\n", launchTask)
+
+			return
+		}
+
 		fmt.Printf("Waiting for instance to have a public IP...\n")
 
 		counter := 0
@@ -162,6 +207,7 @@ will be used.`,
 var (
 	launchVersion string
 	launchType    string
+	launchTask    string
 	volumeSize    int64
 )
 
@@ -170,5 +216,6 @@ func init() {
 	rootCmd.AddCommand(launchCmd)
 	launchCmd.Flags().StringVarP(&launchVersion, "version", "", "", "Version of launch template to use (default: $Latest)")
 	launchCmd.Flags().StringVarP(&launchType, "type", "", "", "Instance type to launch (default from launch template)")
+	launchCmd.Flags().StringVarP(&launchTask, "task", "", "", "Run this rake task (e.g. 'db:migrate:status') through teak-rake@, then power off")
 	launchCmd.Flags().Int64VarP(&volumeSize, "size", "", 0, "Size of EBS volume in GB (omit for default)")
 }
