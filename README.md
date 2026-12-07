@@ -57,8 +57,11 @@ passed or failed.
 The command's output and that line go to the instance's journal. Teak's base image ships the journal to the CloudWatch
 log group `/teak/server/<environment>/ancillary/systemd`. If the line is missing, don't assume the command succeeded.
 
-To run a rake task with an app's config, first set up the app's `rake` template as in
-[appomat's "Rake tasks"](https://github.com/GoCarrot/terraform-aws-appomat#rake-tasks). Then:
+To run a rake task with an app's config, first set up the app's `rake` task: see
+[appomat's "Adding a task"](https://github.com/GoCarrot/terraform-aws-appomat#adding-a-task). Teak's full setup is in
+the employee handbook (private),
+[Running a rake task on its own instance](https://github.com/GoCarrot/employee-handbook/blob/main/src/Engineering/Deployment_Architecture.md#running-a-rake-task-on-its-own-instance).
+Then:
 
 ```bash
 omat launch <account> <app>-rake --run 'systemctl start teak-rake@db:version'
