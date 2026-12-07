@@ -3,7 +3,7 @@
 ## Unreleased
 
 * `launch` now uses the launch template's `$Default` version, not `$Latest`, unless `--version` says otherwise
-* Teach `launch` subcommand to accept `--run`, which runs a command on the instance and powers it off. keypair-name is optional with it
+* Teach `launch` subcommand to accept `--run`, which runs a command on the instance and then terminates it. keypair-name is optional with it
 * Teach `hosts` subcommand to accept an optional launch template prefix, matched the way `launch` does
 * Teach `hosts` subcommand to accept `--state`
 
