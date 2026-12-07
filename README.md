@@ -43,6 +43,13 @@ omat # List available commands.
 
 omat launch <account> <template> <ssh key> # Launch a new instance from a template.
 
+omat launch <account> <template> --run '<command>' # Run a command on a new instance, then power off.
+
+# A rake task under the service's config, via the base image's teak-rake@ unit:
+omat launch <account> <svc>-rake --run 'systemctl start teak-rake@db:version'
+# Tasks with args or `-` in them need escaping:
+omat launch <account> <svc>-rake --run 'systemctl start "$(systemd-escape --template=teak-rake@.service -- "<task> ARG=1")"'
+
 omat hosts <account> [template] [--state running] # See hosts, optionally only those from a launch template and/or in a state.
 
 omat help <subcommand> # See help for a specific sub-command.
