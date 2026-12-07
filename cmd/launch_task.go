@@ -16,7 +16,7 @@ import (
 )
 
 // taskScript runs on the instance, as a cloud-init user-script. It starts the base image's teak-rake@ unit for the
-// task (base64'd so it never touches shell quoting), logs the exit status, gives the log shipper a moment to flush
+// task (base64'd so it never touches shell quoting), logs the rake exit status, gives the log shipper a moment to flush
 // and powers off. Launch sets shutdown behavior to terminate, so poweroff ends the instance. It runs the work under
 // systemd-run so a long task doesn't hold cloud-final open.
 const taskScript = `#!/bin/bash
@@ -24,7 +24,8 @@ task="$(echo '%s' | base64 -d)"
 systemd-run --unit=omat-rake-task --collect --no-block /bin/bash -c '
   unit="$(systemd-escape --template=teak-rake@.service -- "$1")" && systemctl start "$unit"
   rc=$?
-  logger -t omat-rake "task finished: $1 (exit $rc)"
+  status="$(systemctl show -p ExecMainStatus --value "$unit")"
+  logger -t omat-rake "task finished: $1 (exit ${status:-$rc})"
   sleep 15
   systemctl poweroff
 ' _ "$task"
@@ -44,7 +45,7 @@ func validateTask(task string) error {
 }
 
 // partContentType picks the MIME type cloud-init needs to treat the template's user-data as it would on its own.
-// Jinja has to be named explicitly: under multipart, cloud-init renders a part only when it's typed text/jinja2.
+// Type jinja explicitly so cloud-init renders it.
 func partContentType(userData []byte) string {
 	switch {
 	case bytes.HasPrefix(userData, []byte("## template: jinja")):

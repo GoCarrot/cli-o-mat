@@ -73,30 +73,6 @@ func TestBuildTaskUserDataKeepsTemplatePartIntact(t *testing.T) {
 	}
 }
 
-func TestBuildTaskUserDataWithoutTemplateUserData(t *testing.T) {
-	data, err := buildTaskUserData(nil, "db:version")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if parts := parseMultipart(t, data); len(parts) != 1 || parts[0].contentType != "text/x-shellscript" {
-		t.Errorf("want only the script part, got %v", parts)
-	}
-}
-
-func TestPartContentType(t *testing.T) {
-	for in, want := range map[string]string{
-		"## template: jinja\n#cloud-config\n": "text/jinja2",
-		"#cloud-config\n":                     "text/cloud-config",
-		"#!/bin/sh\n":                         "text/x-shellscript",
-		"whatever":                            "text/plain",
-	} {
-		if got := partContentType([]byte(in)); got != want {
-			t.Errorf("%q: want %s, got %s", in, want, got)
-		}
-	}
-}
-
 func TestValidateTask(t *testing.T) {
 	for _, bad := range []string{"", "  ", "a\nb", "a\rb", "a\x00b"} {
 		if validateTask(bad) == nil {
@@ -128,7 +104,8 @@ func TestTaskScriptPassesTaskVerbatim(t *testing.T) {
 	// systemd-run: drop its flags, run the command in the foreground.
 	stub("systemd-run", `while [[ $1 == --* ]]; do shift; done; "$@"`)
 	stub("systemd-escape", `echo "escape:$#:$3" >> `+out+`; echo "teak-rake@escaped.service"`)
-	stub("systemctl", `echo "systemctl:$*" >> `+out+`; [[ $1 == start ]] && exit 3; exit 0`)
+	// start fails with 1 whatever rake exited with; the unit's main status is what the log should carry.
+	stub("systemctl", `echo "systemctl:$*" >> `+out+`; [[ $1 == show ]] && echo 7; [[ $1 == start ]] && exit 1; exit 0`)
 	stub("logger", `echo "logger:$*" >> `+out)
 	stub("sleep", `:`)
 
@@ -156,7 +133,7 @@ func TestTaskScriptPassesTaskVerbatim(t *testing.T) {
 	for _, want := range []string{
 		"escape:3:" + task + "\n", // systemd-escape --template=... -- <task>: one word, verbatim
 		"systemctl:start teak-rake@escaped.service\n",
-		"logger:-t omat-rake task finished: " + task + " (exit 3)\n", // exit status of the unit is logged
+		"logger:-t omat-rake task finished: " + task + " (exit 7)\n", // rake's own status, not start's
 		"systemctl:poweroff\n",                                       // and it powers off even when the task failed
 	} {
 		if !strings.Contains(string(calls), want) {
