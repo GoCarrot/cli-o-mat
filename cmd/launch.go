@@ -61,13 +61,14 @@ var launchCmd = &cobra.Command{
 If you don't specify a subnet-id, the default subnet from the launch template
 will be used.
 
-With --task, the instance runs one rake task through teak-rake@ under the
-service's config, logs the exit status, and powers off (which terminates it).
-keypair-name is optional then, and the template's key is used. A rake launch
-template launched without --task boots and sits idle.`,
+With --run, the instance runs the command with bash as root, logs its exit
+status, and powers off (which terminates it). keypair-name is optional then, and
+the template's key is used. The command doesn't get the service's config by
+itself; start a unit that has it, e.g.
+--run 'systemctl start teak-rake@db:version'.`,
 	Args: func(cmd *cobra.Command, args []string) error {
 		minArgs := 3 // nolint: mnd
-		if cmd.Flags().Changed("task") {
+		if cmd.Flags().Changed("run") {
 			minArgs = 2 // nolint: mnd
 		}
 
@@ -91,9 +92,9 @@ template launched without --task boots and sits idle.`,
 			subnetID = aws.String(args[3])
 		}
 
-		isTask := cmd.Flags().Changed("task")
-		if isTask {
-			if err := validateTask(launchTask); err != nil {
+		isRun := cmd.Flags().Changed("run")
+		if isRun {
+			if err := validateRunCommand(launchRun); err != nil {
 				util.Fatal(1, err)
 			}
 		}
@@ -129,8 +130,8 @@ template launched without --task boots and sits idle.`,
 			MaxCount: aws.Int64(1),
 			SubnetId: subnetID,
 		}
-		if isTask {
-			userData, err := taskUserData(ec2Client, name, launchVersion, launchTask)
+		if isRun {
+			userData, err := runUserData(ec2Client, name, launchVersion, launchRun)
 			if err != nil {
 				util.Fatal(1, err)
 			}
@@ -160,9 +161,9 @@ template launched without --task boots and sits idle.`,
 
 		fmt.Printf("Launching instance %s...\n", aws.StringValue(resp.Instances[0].InstanceId))
 
-		if isTask {
-			// Rake templates usually live in private subnets, so there's no public IP to wait for.
-			fmt.Printf("Running task %q; it powers off when done. Output and exit status go to the service's CloudWatch logs.\n", launchTask)
+		if isRun {
+			// Nothing to connect to, and the instance may be in a private subnet, so don't wait for a public IP.
+			fmt.Printf("Running %q; it powers off when done. Output and exit status go to the journal, which ships to CloudWatch.\n", launchRun)
 
 			return
 		}
@@ -207,7 +208,7 @@ template launched without --task boots and sits idle.`,
 var (
 	launchVersion string
 	launchType    string
-	launchTask    string
+	launchRun     string
 	volumeSize    int64
 )
 
@@ -216,6 +217,6 @@ func init() {
 	rootCmd.AddCommand(launchCmd)
 	launchCmd.Flags().StringVarP(&launchVersion, "version", "", "", "Version of launch template to use (default: $Latest)")
 	launchCmd.Flags().StringVarP(&launchType, "type", "", "", "Instance type to launch (default from launch template)")
-	launchCmd.Flags().StringVarP(&launchTask, "task", "", "", "Run this rake task (e.g. 'db:migrate:status') through teak-rake@, then power off")
+	launchCmd.Flags().StringVarP(&launchRun, "run", "", "", "Run this command on the instance with bash, then power off")
 	launchCmd.Flags().Int64VarP(&volumeSize, "size", "", 0, "Size of EBS volume in GB (omit for default)")
 }

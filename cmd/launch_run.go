@@ -15,30 +15,24 @@ import (
 	"github.com/SixtyAI/cli-o-mat/awsutil"
 )
 
-// taskScript runs on the instance, as a cloud-init user-script. It starts the base image's teak-rake@ unit for the
-// task (base64'd so it never touches shell quoting), logs the rake exit status, gives the log shipper a moment to flush
-// and powers off. Launch sets shutdown behavior to terminate, so poweroff ends the instance. It runs the work under
-// systemd-run so a long task doesn't hold cloud-final open.
-const taskScript = `#!/bin/bash
-task="$(echo '%s' | base64 -d)"
-systemd-run --unit=omat-rake-task --collect --no-block /bin/bash -c '
-  unit="$(systemd-escape --template=teak-rake@.service -- "$1")" && systemctl start "$unit"
+// runScript runs on the instance, as a cloud-init user-script. It runs the command (base64'd so it never touches this
+// script's quoting) with bash, logs the exit status, gives the log shipper a moment to flush and powers off. Launch sets
+// shutdown behavior to terminate, so poweroff ends the instance. The work runs under systemd-run so a long command
+// doesn't hold cloud-final open; --expand-environment=no stops systemd rewriting ${VAR} and $$ before bash sees them.
+const runScript = `#!/bin/bash
+command="$(echo '%s' | base64 -d)"
+systemd-run --unit=omat-run --collect --no-block --expand-environment=no /bin/bash -c '
+  /bin/bash -c "$1"
   rc=$?
-  status="$(systemctl show -p ExecMainStatus --value "$unit")"
-  logger -t omat-rake "task finished: $1 (exit ${status:-$rc})"
+  logger -t omat-run "command finished: $1 (exit $rc)"
   sleep 15
   systemctl poweroff
-' _ "$task"
+' _ "$command"
 `
 
-// validateTask rejects tasks that can't survive teak-rake@: it's a single systemd instance name, so no newlines.
-func validateTask(task string) error {
-	if strings.TrimSpace(task) == "" {
-		return errors.New("--task can't be empty")
-	}
-
-	if strings.ContainsAny(task, "\n\r\x00") {
-		return errors.New("--task can't contain newlines or NUL")
+func validateRunCommand(command string) error {
+	if strings.TrimSpace(command) == "" {
+		return errors.New("--run can't be empty")
 	}
 
 	return nil
@@ -59,10 +53,10 @@ func partContentType(userData []byte) string {
 	}
 }
 
-// buildTaskUserData returns template user-data (decoded) plus a part that runs task, as cloud-init multipart.
+// buildRunUserData returns template user-data (decoded) plus a part that runs command, as cloud-init multipart.
 // RunInstances' UserData replaces the template's wholesale, so the template's part is carried through unchanged.
-func buildTaskUserData(templateUserData []byte, task string) ([]byte, error) {
-	if err := validateTask(task); err != nil {
+func buildRunUserData(templateUserData []byte, command string) ([]byte, error) {
+	if err := validateRunCommand(command); err != nil {
 		return nil, err
 	}
 
@@ -75,7 +69,7 @@ func buildTaskUserData(templateUserData []byte, task string) ([]byte, error) {
 		content     []byte
 	}{
 		{partContentType(templateUserData), templateUserData},
-		{"text/x-shellscript", []byte(fmt.Sprintf(taskScript, base64.StdEncoding.EncodeToString([]byte(task))))},
+		{"text/x-shellscript", []byte(fmt.Sprintf(runScript, base64.StdEncoding.EncodeToString([]byte(command))))},
 	}
 
 	for _, part := range parts {
@@ -104,9 +98,9 @@ func buildTaskUserData(templateUserData []byte, task string) ([]byte, error) {
 	return append([]byte(header), body.Bytes()...), nil
 }
 
-// taskUserData fetches the template version's user-data and wraps it with the task runner. Returned base64, as
+// runUserData fetches the template version's user-data and wraps it with the command runner. Returned base64, as
 // RunInstances wants it.
-func taskUserData(ec2Client *ec2.EC2, templateName, version, task string) (*string, error) {
+func runUserData(ec2Client *ec2.EC2, templateName, version, command string) (*string, error) {
 	versions, err := awsutil.FetchLaunchTemplateVersions(ec2Client, templateName, aws.String(version))
 	if err != nil {
 		return nil, err
@@ -125,7 +119,7 @@ func taskUserData(ec2Client *ec2.EC2, templateName, version, task string) (*stri
 		}
 	}
 
-	built, err := buildTaskUserData(templateUserData, task)
+	built, err := buildRunUserData(templateUserData, command)
 	if err != nil {
 		return nil, err
 	}

@@ -52,8 +52,8 @@ func parseMultipart(t *testing.T, data []byte) []mimePart {
 	}
 }
 
-func TestBuildTaskUserDataKeepsTemplatePartIntact(t *testing.T) {
-	data, err := buildTaskUserData([]byte(jinjaUserData), "clickhouse:user_profile_data:resync")
+func TestBuildRunUserDataKeepsTemplatePartIntact(t *testing.T) {
+	data, err := buildRunUserData([]byte(jinjaUserData), "true")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,45 +73,38 @@ func TestBuildTaskUserDataKeepsTemplatePartIntact(t *testing.T) {
 	}
 }
 
-func TestValidateTask(t *testing.T) {
-	for _, bad := range []string{"", "  ", "a\nb", "a\rb", "a\x00b"} {
-		if validateTask(bad) == nil {
+func TestValidateRunCommand(t *testing.T) {
+	for _, bad := range []string{"", "  ", "\n"} {
+		if validateRunCommand(bad) == nil {
 			t.Errorf("%q should be rejected", bad)
 		}
 	}
 
-	if err := validateTask("task[a,b] FOO=1"); err != nil {
-		t.Errorf("rake args with brackets are fine: %v", err)
-	}
-
-	if _, err := buildTaskUserData(nil, ""); err == nil {
-		t.Error("buildTaskUserData should reject an empty task")
+	if _, err := buildRunUserData(nil, ""); err == nil {
+		t.Error("buildRunUserData should reject an empty command")
 	}
 }
 
-// The script runs on the instance, so run it here against stub systemd tools and check that the task reaches
-// systemd-escape as exactly one word, whatever shell metacharacters it holds.
-func TestTaskScriptPassesTaskVerbatim(t *testing.T) {
+// The script runs on the instance, so run it here against stub systemd tools and check that bash gets the command
+// exactly as given.
+func TestRunScriptPassesCommandVerbatim(t *testing.T) {
 	dir := t.TempDir()
 	out := filepath.Join(dir, "calls")
-	pwn := filepath.Join(dir, "pwned")
 
 	stub := func(name, body string) {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/bash\n"+body), 0o755); err != nil { //nolint: gosec
 			t.Fatal(err)
 		}
 	}
-	// systemd-run: drop its flags, run the command in the foreground.
-	stub("systemd-run", `while [[ $1 == --* ]]; do shift; done; "$@"`)
-	stub("systemd-escape", `echo "escape:$#:$3" >> `+out+`; echo "teak-rake@escaped.service"`)
-	// start fails with 1 whatever rake exited with; the unit's main status is what the log should carry.
-	stub("systemctl", `echo "systemctl:$*" >> `+out+`; [[ $1 == show ]] && echo 7; [[ $1 == start ]] && exit 1; exit 0`)
+	// systemd-run: record and drop its flags, run the command in the foreground.
+	stub("systemd-run", `while [[ $1 == --* ]]; do echo "flag:$1" >> `+out+`; shift; done; "$@"`)
+	stub("systemctl", `echo "systemctl:$*" >> `+out)
 	stub("logger", `echo "logger:$*" >> `+out)
 	stub("sleep", `:`)
 
-	task := `x[a,b] FOO='y z' "q" $(touch ` + pwn + `) ; touch ` + pwn + ` #`
+	command := `x='a  b'; printf 'ran:%s|%s|%s\n' "$x" '${HOME}' "it's" >> ` + out + "\nexit 7"
 
-	data, err := buildTaskUserData(nil, task)
+	data, err := buildRunUserData(nil, command)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,16 +118,12 @@ func TestTaskScriptPassesTaskVerbatim(t *testing.T) {
 		t.Fatalf("script failed: %v\n%s", err, combined)
 	}
 
-	if _, err := os.Stat(pwn); err == nil {
-		t.Fatal("task text was executed by the shell")
-	}
-
 	calls, _ := os.ReadFile(out)
 	for _, want := range []string{
-		"escape:3:" + task + "\n", // systemd-escape --template=... -- <task>: one word, verbatim
-		"systemctl:start teak-rake@escaped.service\n",
-		"logger:-t omat-rake task finished: " + task + " (exit 7)\n", // rake's own status, not start's
-		"systemctl:poweroff\n",                                       // and it powers off even when the task failed
+		"flag:--expand-environment=no\n", // or systemd rewrites ${VAR} before bash sees it
+		"ran:a  b|${HOME}|it's\n",
+		"logger:-t omat-run command finished: " + command + " (exit 7)\n",
+		"systemctl:poweroff\n", // and it powers off even when the command failed
 	} {
 		if !strings.Contains(string(calls), want) {
 			t.Errorf("missing %q in:\n%s", want, calls)
@@ -143,10 +132,10 @@ func TestTaskScriptPassesTaskVerbatim(t *testing.T) {
 }
 
 func TestLaunchArgs(t *testing.T) {
-	check := func(task bool, args []string) error {
-		if task {
-			flag := launchCmd.Flags().Lookup("task")
-			_ = flag.Value.Set("db:version")
+	check := func(run bool, args []string) error {
+		if run {
+			flag := launchCmd.Flags().Lookup("run")
+			_ = flag.Value.Set("true")
 			flag.Changed = true
 
 			defer func() {
@@ -159,7 +148,7 @@ func TestLaunchArgs(t *testing.T) {
 	}
 
 	if check(false, []string{"acct", "tmpl"}) == nil {
-		t.Error("without --task, keypair stays required")
+		t.Error("without --run, keypair stays required")
 	}
 
 	if err := check(false, []string{"acct", "tmpl", "key"}); err != nil {
@@ -167,6 +156,6 @@ func TestLaunchArgs(t *testing.T) {
 	}
 
 	if err := check(true, []string{"acct", "tmpl"}); err != nil {
-		t.Errorf("--task makes keypair optional: %v", err)
+		t.Errorf("--run makes keypair optional: %v", err)
 	}
 }

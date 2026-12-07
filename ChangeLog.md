@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-* Teach `launch` subcommand to accept `--task`, which runs one rake task through `teak-rake@` and powers the instance off. keypair-name is optional with it
+* Teach `launch` subcommand to accept `--run`, which runs a command on the instance and powers it off. keypair-name is optional with it
 * Teach `hosts` subcommand to accept an optional launch template prefix, matched the way `launch` does
 * Teach `hosts` subcommand to accept `--state`
 
