@@ -131,19 +131,9 @@ func TestRunScriptPassesCommandVerbatim(t *testing.T) {
 	}
 }
 
-func TestTemplateVersion(t *testing.T) {
-	for _, c := range []struct {
-		requested string
-		isRun     bool
-		want      string
-	}{
-		{"", true, "$Default"},
-		{"", false, "$Latest"},
-		{"7", true, "7"},
-	} {
-		if got := templateVersion(c.requested, c.isRun); got != c.want {
-			t.Errorf("templateVersion(%q, %v) = %q, want %q", c.requested, c.isRun, got, c.want)
-		}
+func TestLaunchVersionDefault(t *testing.T) {
+	if got := launchCmd.Flags().Lookup("version").DefValue; got != "$Default" {
+		t.Errorf("--version defaults to %q, want $Default", got)
 	}
 }
 
