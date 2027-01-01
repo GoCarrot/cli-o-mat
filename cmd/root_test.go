@@ -15,7 +15,10 @@ func TestRoleNameDefaultsToAdminUnlessTheEnvSaysOtherwise(t *testing.T) {
 		t.Errorf("env: got %q", got)
 	}
 
-	if rootCmd.PersistentFlags().Lookup("role-name") == nil {
-		t.Error("no top-level --role-name flag")
+	// The default is read from the environment at init, so this fails if
+	// OMAT_ROLE_NAME is set when the tests run.
+	flag := rootCmd.PersistentFlags().Lookup("role-name")
+	if flag == nil || flag.DefValue != "admin" {
+		t.Errorf("--role-name default is not admin: %+v", flag)
 	}
 }
