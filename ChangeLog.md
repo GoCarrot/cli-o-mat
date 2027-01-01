@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-* Add `bom` subcommand, which prints the bill of materials of the images a service is running
+* Add `bom` subcommand, which prints the bill of materials of the images a service is running. `--teakie` derives the role ARNs for the teakie user
 * `FindAndAssumeAdminRole` prints its SSM lookup line to stderr, not stdout
 * `launch` now uses the launch template's `$Default` version, not `$Latest`, unless `--version` says otherwise
 * Teach `launch` subcommand to accept `--run`, which runs a command on the instance and powers it off. keypair-name is optional with it

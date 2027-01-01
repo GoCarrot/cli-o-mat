@@ -169,3 +169,29 @@ func TestFetchBomSavesEverythingUnderOut(t *testing.T) {
 		}
 	}
 }
+
+func TestTeakieRoleARN(t *testing.T) {
+	t.Parallel()
+
+	got := awsutil.TeakieRoleARN("123456789012", awsutil.BomReaderRole)
+	if want := "arn:aws:iam::123456789012:role/teak/teakie/BomReader"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestAccountIDFromRegistry(t *testing.T) {
+	t.Parallel()
+
+	// The shape of a real entry (/omat/account_registry/production-ci-cd).
+	id, err := awsutil.AccountIDFromRegistry(
+		`{"account_id":"123456789012","canonical_slug":"production-ci-cd","prefix":"/teak/production/ci-cd"}`)
+	if err != nil || id != "123456789012" {
+		t.Errorf("got %q %v", id, err)
+	}
+
+	for _, bad := range []string{"", "not json", `{"name":"x"}`} {
+		if _, err = awsutil.AccountIDFromRegistry(bad); err == nil {
+			t.Errorf("%q should be rejected", bad)
+		}
+	}
+}

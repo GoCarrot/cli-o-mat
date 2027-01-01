@@ -8,6 +8,8 @@ import (
 	"github.com/aws/aws-sdk-go/aws"
 	"github.com/aws/aws-sdk-go/service/ec2"
 	"github.com/aws/aws-sdk-go/service/s3"
+	"github.com/aws/aws-sdk-go/service/ssm"
+	"github.com/aws/aws-sdk-go/service/sts"
 	"github.com/spf13/cobra"
 
 	"github.com/SixtyAI/cli-o-mat/awsutil"
@@ -23,12 +25,15 @@ const (
 // bomSessions returns the session that lists instances and the one that reads
 // image tags and BOMs.
 //
-// With --role (or OMAT_BOM_ROLE) set, both roles are named outright and no SSM
-// lookups happen, so it works for an identity that can't read the account
-// registry. The reader role is assumed through the first one. Otherwise each
-// account's admin role is found through SSM, with the caller's own access.
+// With --role (or OMAT_BOM_ROLE) or --teakie set, no admin role is looked up,
+// so it works for an identity that can't read the account registry as itself.
+// --role names the instance role outright and --teakie derives it from the
+// caller's account. --bom-role names the reader role outright, and --teakie
+// derives it from the registry. The reader role is assumed through the first.
+// Otherwise each account's admin role is found through SSM, with the caller's
+// own access.
 func bomSessions() (*config.SessionDetails, *config.SessionDetails) {
-	if bomRole == "" {
+	if bomRole == "" && !bomTeakie {
 		omat := loadOmatConfig(bomAccount)
 		cicd := loadOmatConfig(bomBuildAccount)
 
@@ -36,8 +41,8 @@ func bomSessions() (*config.SessionDetails, *config.SessionDetails) {
 			inRegion(awsutil.FindAndAssumeAdminRole(cicd), cicd.Region)
 	}
 
-	if bomReaderRole == "" {
-		util.Fatalf(1, "--role needs --bom-role (or %s) too.\n", bomReaderRoleEnv)
+	if bomReaderRole == "" && !bomTeakie {
+		util.Fatalf(1, "--role needs --bom-role (or %s) too, or use --teakie.\n", bomReaderRoleEnv)
 	}
 
 	omat := config.NewOmat(bomAccount)
@@ -48,10 +53,48 @@ func bomSessions() (*config.SessionDetails, *config.SessionDetails) {
 		omat.InitCredentials()
 	}
 
-	instances := omat.Credentials.ForARN(bomRole)
+	roleARN := bomRole
+	if roleARN == "" {
+		roleARN = awsutil.TeakieRoleARN(callerAccount(omat), awsutil.TeakieBomReaderRole)
+	}
 
-	return inRegion(instances, omat.Region),
-		inRegion(omat.Credentials.ForARNVia(instances, bomReaderRole), omat.Region)
+	instances := inRegion(omat.Credentials.ForARN(roleARN), omat.Region)
+
+	readerARN := bomReaderRole
+	if readerARN == "" {
+		readerARN = awsutil.TeakieRoleARN(registryAccountID(instances, bomBuildAccount), awsutil.BomReaderRole)
+	}
+
+	return instances, inRegion(omat.Credentials.ForARNVia(instances, readerARN), omat.Region)
+}
+
+// callerAccount is the account of the ambient credentials.
+func callerAccount(omat *config.Omat) string {
+	resp, err := sts.New(omat.Credentials.RootSession, omat.Credentials.RootAWSConfig).
+		GetCallerIdentity(&sts.GetCallerIdentityInput{})
+	if err != nil {
+		util.Fatalf(1, "Couldn't tell which account the credentials are in: %s\n", err.Error())
+	}
+
+	return aws.StringValue(resp.Account)
+}
+
+// registryAccountID reads an account's id from the omat account registry,
+// using details' credentials.
+func registryAccountID(details *config.SessionDetails, account string) string {
+	name := "/omat/account_registry/" + account
+
+	resp, err := ssm.New(details.Session, details.Config).GetParameter(&ssm.GetParameterInput{Name: aws.String(name)})
+	if err != nil {
+		util.Fatalf(1, "Couldn't read %s: %s\n", name, err.Error())
+	}
+
+	id, err := awsutil.AccountIDFromRegistry(aws.StringValue(resp.Parameter.Value))
+	if err != nil {
+		util.Fatalf(1, "%s: %s\n", name, err.Error())
+	}
+
+	return id
 }
 
 // inRegion pins details to region, so the command doesn't depend on AWS_REGION
@@ -76,7 +119,9 @@ command exits 1. Diagnostics go to stderr.
 
 By default it uses your own access: the admin role of --account, and of
 --bom-account for the images. For an identity without that (an agent), give
---role and --bom-role, or set ` + bomRoleEnv + ` and ` + bomReaderRoleEnv + `.`,
+--role and --bom-role, or set ` + bomRoleEnv + ` and ` + bomReaderRoleEnv + `.
+--teakie does the same for the teakie user: it derives both role ARNs, from the
+caller's account and the account registry.`,
 	Args: cobra.ExactArgs(1),
 	Run: func(_ *cobra.Command, args []string) {
 		instanceSession, bomSession := bomSessions()
@@ -130,6 +175,7 @@ var (
 	bomBuildAccount string
 	bomRole         string
 	bomReaderRole   string
+	bomTeakie       bool
 	bomOut          string
 )
 
@@ -144,5 +190,7 @@ func init() {
 		"Role ARN to list instances with, instead of --account's admin role")
 	flags.StringVar(&bomReaderRole, "bom-role", os.Getenv(bomReaderRoleEnv),
 		"Role ARN to read images and BOMs with, assumed through --role")
+	flags.BoolVar(&bomTeakie, "teakie", false,
+		"Use the teakie user's roles, deriving the ARNs --role and --bom-role would name")
 	flags.StringVar(&bomOut, "out", "", "Also save each image's lockfiles and audit ignores under this directory")
 }

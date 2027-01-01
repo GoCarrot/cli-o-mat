@@ -54,8 +54,9 @@ omat hosts <account> [template] [--state running] # See hosts, optionally only t
 
 omat bom <service> # JSON of the bill of materials (packages, gems, Ruby/Node) of each image a service is running.
 omat bom <service> --out dir # Also save the lockfiles and audit ignores each BOM carries, under dir/<ami>/.
-# Without your own access (an agent): the role ARNs, as flags or env, skip the SSM lookups:
-OMAT_BOM_ROLE=<TeakieBomReader ARN> OMAT_BOM_READER_ROLE=<BomReader ARN> omat bom <service>
+# As the teakie user (an agent), which can't use SSM discovery: --teakie derives the role ARNs.
+omat bom <service> --teakie
+# Or name them: --role / --bom-role, or OMAT_BOM_ROLE / OMAT_BOM_READER_ROLE.
 
 omat help <subcommand> # See help for a specific sub-command.
 ```

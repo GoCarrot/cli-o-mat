@@ -2,6 +2,7 @@ package awsutil
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -25,6 +26,38 @@ const (
 	dirMode  = 0o750
 	fileMode = 0o600
 )
+
+// The roles agents read BOMs through, in the org's teakie role path.
+const (
+	TeakieBomReaderRole = "TeakieBomReader"
+	BomReaderRole       = "BomReader"
+
+	// orgPrefix is the organization prefix, the same in every account.
+	orgPrefix = "teak"
+)
+
+// TeakieRoleARN is the ARN of one of the teakie roles in an account.
+func TeakieRoleARN(accountID, role string) string {
+	return fmt.Sprintf("arn:aws:iam::%s:role/%s/teakie/%s", accountID, orgPrefix, role)
+}
+
+// AccountIDFromRegistry pulls the account id out of an omat account registry
+// value.
+func AccountIDFromRegistry(value string) (string, error) {
+	var info struct {
+		AccountID string `json:"account_id"` //nolint:tagliatelle
+	}
+
+	if err := json.Unmarshal([]byte(value), &info); err != nil {
+		return "", fmt.Errorf("not a registry entry: %w", err)
+	}
+
+	if info.AccountID == "" {
+		return "", errors.New("registry entry has no account_id") //nolint:err113
+	}
+
+	return info.AccountID, nil
+}
 
 // BomEntry is one AMI's line of `omat bom` output.
 type BomEntry struct {
