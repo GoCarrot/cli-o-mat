@@ -169,12 +169,3 @@ func TestFetchBomSavesEverythingUnderOut(t *testing.T) {
 		}
 	}
 }
-
-func TestTeakieRoleARN(t *testing.T) {
-	t.Parallel()
-
-	got := awsutil.TeakieRoleARN("123456789012", awsutil.BomReaderRole)
-	if want := "arn:aws:iam::123456789012:role/teak/teakie/BomReader"; got != want {
-		t.Errorf("got %q, want %q", got, want)
-	}
-}

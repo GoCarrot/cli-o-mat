@@ -26,20 +26,6 @@ const (
 	fileMode = 0o600
 )
 
-// The roles agents read BOMs through, in the org's teakie role path.
-const (
-	TeakieBomReaderRole = "TeakieBomReader"
-	BomReaderRole       = "BomReader"
-
-	// orgPrefix is the organization prefix, the same in every account.
-	orgPrefix = "teak"
-)
-
-// TeakieRoleARN is the ARN of one of the teakie roles in an account.
-func TeakieRoleARN(accountID, role string) string {
-	return fmt.Sprintf("arn:aws:iam::%s:role/%s/teakie/%s", accountID, orgPrefix, role)
-}
-
 // BomEntry is one AMI's line of `omat bom` output.
 type BomEntry struct {
 	Instances []string        `json:"instances"`
