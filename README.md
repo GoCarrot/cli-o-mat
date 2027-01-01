@@ -52,5 +52,10 @@ omat launch <account> <svc>-rake --run 'systemctl start "$(systemd-escape --temp
 
 omat hosts <account> [template] [--state running] # See hosts, optionally only those from a launch template and/or in a state.
 
+omat bom <service> # JSON of the bill of materials (packages, gems, Ruby/Node) of each image a service is running.
+omat bom <service> --out dir # Also save the lockfiles and audit ignores each BOM carries, under dir/<ami>/.
+# Without your own access (an agent): the role ARNs, as flags or env, skip the SSM lookups:
+OMAT_BOM_ROLE=<TeakieBomReader ARN> OMAT_BOM_READER_ROLE=<BomReader ARN> omat bom <service>
+
 omat help <subcommand> # See help for a specific sub-command.
 ```

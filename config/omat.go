@@ -44,9 +44,15 @@ func (omat *Omat) loadConfigFromEnv() {
 	}
 }
 
-func (omat *Omat) LoadConfig() {
+// LoadLocalConfig sets up credentials without the SSM lookups LoadConfig does,
+// for callers that are given every role ARN they need.
+func (omat *Omat) LoadLocalConfig() {
 	omat.loadConfigFromEnv()
 	omat.InitCredentials()
+}
+
+func (omat *Omat) LoadConfig() {
+	omat.LoadLocalConfig()
 
 	omat.FetchOrgPrefix()
 	omat.FetchAccountInfo()

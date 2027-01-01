@@ -2,6 +2,7 @@ package awsutil
 
 import (
 	"fmt"
+	"os"
 	"strings"
 
 	"github.com/aws/aws-sdk-go/aws"
@@ -20,7 +21,7 @@ const (
 func FindAndAssumeAdminRole(omat *config.Omat) *config.SessionDetails {
 	ssmClient := ssm.New(omat.Credentials.RootSession, omat.Credentials.RootAWSConfig)
 	roleParamName := omat.ParamPrefix + "/roles/admin"
-	fmt.Printf("Looking for SSM parameter %s\n", roleParamName)
+	fmt.Fprintf(os.Stderr, "Looking for SSM parameter %s\n", roleParamName)
 
 	roleParam, err := ssmClient.GetParameter(&ssm.GetParameterInput{
 		Name: aws.String(roleParamName),
