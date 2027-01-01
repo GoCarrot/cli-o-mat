@@ -23,15 +23,8 @@ const (
 )
 
 // bomSessions returns the session that lists instances and the one that reads
-// image tags and BOMs.
-//
-// With --role (or OMAT_BOM_ROLE) or --teakie set, no admin role is looked up,
+// image tags and BOMs. With --role or --teakie it never looks up an admin role,
 // so it works for an identity that can't read the account registry as itself.
-// --role names the instance role outright and --teakie derives it from the
-// caller's account. --bom-role names the reader role outright, and --teakie
-// derives it from the registry. The reader role is assumed through the first.
-// Otherwise each account's admin role is found through SSM, with the caller's
-// own access.
 func bomSessions() (*config.SessionDetails, *config.SessionDetails) {
 	if bomRole == "" && !bomTeakie {
 		omat := loadOmatConfig(bomAccount)
@@ -62,7 +55,10 @@ func bomSessions() (*config.SessionDetails, *config.SessionDetails) {
 
 	readerARN := bomReaderRole
 	if readerARN == "" {
-		readerARN = awsutil.TeakieRoleARN(registryAccountID(instances, bomBuildAccount), awsutil.BomReaderRole)
+		cicd := config.NewOmat(bomBuildAccount)
+		cicd.FetchAccountInfoFrom(ssm.New(instances.Session, instances.Config))
+
+		readerARN = awsutil.TeakieRoleARN(cicd.AccountID, awsutil.BomReaderRole)
 	}
 
 	return instances, inRegion(omat.Credentials.ForARNVia(instances, readerARN), omat.Region)
@@ -77,24 +73,6 @@ func callerAccount(omat *config.Omat) string {
 	}
 
 	return aws.StringValue(resp.Account)
-}
-
-// registryAccountID reads an account's id from the omat account registry,
-// using details' credentials.
-func registryAccountID(details *config.SessionDetails, account string) string {
-	name := "/omat/account_registry/" + account
-
-	resp, err := ssm.New(details.Session, details.Config).GetParameter(&ssm.GetParameterInput{Name: aws.String(name)})
-	if err != nil {
-		util.Fatalf(1, "Couldn't read %s: %s\n", name, err.Error())
-	}
-
-	id, err := awsutil.AccountIDFromRegistry(aws.StringValue(resp.Parameter.Value))
-	if err != nil {
-		util.Fatalf(1, "%s: %s\n", name, err.Error())
-	}
-
-	return id
 }
 
 // inRegion pins details to region, so the command doesn't depend on AWS_REGION

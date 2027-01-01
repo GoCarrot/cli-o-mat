@@ -7,6 +7,7 @@ import (
 
 	"github.com/aws/aws-sdk-go/aws"
 	"github.com/aws/aws-sdk-go/service/ssm"
+	"github.com/aws/aws-sdk-go/service/ssm/ssmiface"
 
 	"github.com/SixtyAI/cli-o-mat/util"
 )
@@ -18,6 +19,7 @@ type Omat struct {
 	OrganizationPrefix string `yaml:"-"`
 	Region             string `yaml:"region"`
 	ParamPrefix        string `yaml:"-"`
+	AccountID          string `yaml:"-"`
 }
 
 type accountInfoConfig struct {
@@ -83,7 +85,12 @@ func (omat *Omat) FetchOrgPrefix() {
 }
 
 func (omat *Omat) FetchAccountInfo() {
-	ssmClient := ssm.New(omat.Credentials.RootSession, omat.Credentials.RootAWSConfig)
+	omat.FetchAccountInfoFrom(ssm.New(omat.Credentials.RootSession, omat.Credentials.RootAWSConfig))
+}
+
+// FetchAccountInfoFrom reads the account's registry entry with ssmClient, for
+// callers whose own credentials can't.
+func (omat *Omat) FetchAccountInfoFrom(ssmClient ssmiface.SSMAPI) {
 	infoParamName := "/omat/account_registry/" + omat.AccountName
 
 	infoParam, err := ssmClient.GetParameter(&ssm.GetParameterInput{
@@ -108,6 +115,7 @@ func (omat *Omat) FetchAccountInfo() {
 		util.Fatalf(1, "Couldn't parse account info parameter: %s\nGot: %s\n", infoParamName, accountInfo)
 	}
 
+	omat.AccountID = data.AccountID
 	omat.ParamPrefix = data.Prefix
 }
 
