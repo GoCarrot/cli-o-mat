@@ -104,7 +104,7 @@ itself; start a unit that has it, e.g.
 
 		omat := loadOmatConfig(accountName)
 
-		details := awsutil.FindAndAssumeAdminRole(omat)
+		details := awsutil.FindAndAssumeRole(omat, roleName)
 
 		ec2Client := ec2.New(details.Session, details.Config)
 

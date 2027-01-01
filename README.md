@@ -58,5 +58,7 @@ omat bom <service> --out dir # Also save the lockfiles and audit ignores each BO
 omat bom <service> --teakie
 # Or name them: --role / --bom-role, or OMAT_BOM_ROLE / OMAT_BOM_READER_ROLE.
 
+omat --role-name <name> <command> # Assume the account role at <prefix>/roles/<name> instead of admin (or set OMAT_ROLE_NAME).
+
 omat help <subcommand> # See help for a specific sub-command.
 ```

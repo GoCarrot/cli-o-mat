@@ -111,7 +111,7 @@ var hostsCmd = &cobra.Command{
 
 		omat := loadOmatConfig(accountName)
 
-		details := awsutil.FindAndAssumeAdminRole(omat)
+		details := awsutil.FindAndAssumeRole(omat, roleName)
 
 		ec2Client := ec2.New(details.Session, details.Config)
 

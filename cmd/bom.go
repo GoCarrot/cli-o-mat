@@ -30,8 +30,8 @@ func bomSessions() (*config.SessionDetails, *config.SessionDetails) {
 		omat := loadOmatConfig(bomAccount)
 		cicd := loadOmatConfig(bomBuildAccount)
 
-		return inRegion(awsutil.FindAndAssumeAdminRole(omat), omat.Region),
-			inRegion(awsutil.FindAndAssumeAdminRole(cicd), cicd.Region)
+		return inRegion(awsutil.FindAndAssumeRole(omat, roleName), omat.Region),
+			inRegion(awsutil.FindAndAssumeRole(cicd, roleName), cicd.Region)
 	}
 
 	if bomReaderRole == "" && !bomTeakie {
