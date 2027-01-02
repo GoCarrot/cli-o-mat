@@ -6,11 +6,11 @@ import (
 )
 
 func Fatal(code int, err error) {
-	fmt.Printf("%v\n", err)
+	fmt.Fprintf(os.Stderr, "%v\n", err)
 	os.Exit(code)
 }
 
 func Fatalf(code int, format string, args ...any) {
-	fmt.Printf(format, args...)
+	fmt.Fprintf(os.Stderr, format, args...)
 	os.Exit(code)
 }
