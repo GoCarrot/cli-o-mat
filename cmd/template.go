@@ -153,7 +153,7 @@ var launchTemplateCmd = &cobra.Command{
 
 		omat := loadOmatConfig(accountName)
 
-		acctDetails := awsutil.FindAndAssumeAdminRole(omat)
+		acctDetails := awsutil.FindAndAssumeRole(omat, roleName)
 		ec2Client := ec2.New(acctDetails.Session, acctDetails.Config)
 
 		versions, err := awsutil.FetchLaunchTemplateVersions(ec2Client, templateName, nil)

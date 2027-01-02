@@ -25,13 +25,26 @@ func Execute() {
 
 // nolint: gochecknoinits
 func init() {
+	rootCmd.PersistentFlags().StringVarP(&roleName, "role-name", "", envOr(roleNameEnv, "admin"),
+		"Name of the account role to assume, looked up at <account prefix>/roles/<name> ($"+roleNameEnv+")")
 	rootCmd.PersistentFlags().StringVarP(&region, "region", "", "", "Which AWS region to operate in")
 }
 
 // nolint: gochecknoglobals
 var (
-	region string
+	region   string
+	roleName string
 )
+
+const roleNameEnv = "OMAT_ROLE_NAME"
+
+func envOr(name, fallback string) string {
+	if v := os.Getenv(name); v != "" {
+		return v
+	}
+
+	return fallback
+}
 
 func loadOmatConfig(accountName string) *config.Omat {
 	omat := config.NewOmat(accountName)

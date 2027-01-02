@@ -111,7 +111,7 @@ var hostsCmd = &cobra.Command{
 
 		omat := loadOmatConfig(accountName)
 
-		details := awsutil.FindAndAssumeAdminRole(omat)
+		details := awsutil.FindAndAssumeRole(omat, roleName)
 
 		ec2Client := ec2.New(details.Session, details.Config)
 
@@ -132,27 +132,9 @@ var hostsCmd = &cobra.Command{
 			})
 		}
 
-		nextToken := aws.String("")
-		hosts := []*ec2.Instance{}
-
-		for {
-			hostResp, err := ec2Client.DescribeInstances(&ec2.DescribeInstancesInput{
-				Filters:   filters,
-				NextToken: nextToken,
-			})
-			if err != nil {
-				util.Fatal(1, err)
-			}
-
-			for _, res := range hostResp.Reservations {
-				hosts = append(hosts, res.Instances...)
-			}
-
-			if hostResp.NextToken == nil {
-				break
-			}
-
-			nextToken = hostResp.NextToken
+		hosts, err := awsutil.FetchInstances(ec2Client, filters)
+		if err != nil {
+			util.Fatal(1, err)
 		}
 
 		showHosts(hosts)

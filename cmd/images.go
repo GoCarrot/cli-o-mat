@@ -76,7 +76,7 @@ var imagesCmd = &cobra.Command{
 		accountName := args[0]
 		omat := loadOmatConfig(accountName)
 
-		details := awsutil.FindAndAssumeAdminRole(omat)
+		details := awsutil.FindAndAssumeRole(omat, roleName)
 
 		ec2Client := ec2.New(details.Session, details.Config)
 

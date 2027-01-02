@@ -14,10 +14,9 @@ import (
 type Omat struct {
 	Credentials *CredentialCache `yaml:"-"`
 
-	AccountName        string `yaml:"-"`
-	OrganizationPrefix string `yaml:"-"`
-	Region             string `yaml:"region"`
-	ParamPrefix        string `yaml:"-"`
+	AccountName string `yaml:"-"`
+	Region      string `yaml:"region"`
+	ParamPrefix string `yaml:"-"`
 }
 
 type accountInfoConfig struct {
@@ -31,10 +30,9 @@ type accountInfoConfig struct {
 
 func NewOmat(accountName string) *Omat {
 	return &Omat{
-		AccountName:        accountName,
-		OrganizationPrefix: "",
-		Region:             "us-east-1",
-		ParamPrefix:        "",
+		AccountName: accountName,
+		Region:      "us-east-1",
+		ParamPrefix: "",
 	}
 }
 
@@ -48,32 +46,7 @@ func (omat *Omat) LoadConfig() {
 	omat.loadConfigFromEnv()
 	omat.InitCredentials()
 
-	omat.FetchOrgPrefix()
 	omat.FetchAccountInfo()
-}
-
-func (omat *Omat) FetchOrgPrefix() {
-	ssmClient := ssm.New(omat.Credentials.RootSession, omat.Credentials.RootAWSConfig)
-	roleParamName := "/omat/organization_prefix"
-
-	roleParam, err := ssmClient.GetParameter(&ssm.GetParameterInput{
-		Name: aws.String(roleParamName),
-	})
-	if err != nil {
-		if strings.HasPrefix(err.Error(), "ParameterNotFound") {
-			util.Fatalf(1, "Couldn't find org prefix parameter: %s\n", roleParamName)
-		}
-
-		util.Fatalf(1,
-			"Error looking up org prefix parameter %s, got: %s\n", roleParamName, err.Error())
-	}
-
-	orgPrefix := aws.StringValue(roleParam.Parameter.Value)
-	if orgPrefix == "" {
-		util.Fatalf(1, "Paramater '%s' was empty.\n", roleParamName)
-	}
-
-	omat.OrganizationPrefix = orgPrefix
 }
 
 func (omat *Omat) FetchAccountInfo() {

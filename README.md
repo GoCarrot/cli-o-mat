@@ -52,5 +52,11 @@ omat launch <account> <svc>-rake --run 'systemctl start "$(systemd-escape --temp
 
 omat hosts <account> [template] [--state running] # See hosts, optionally only those from a launch template and/or in a state.
 
+omat bom <service> # JSON of the bill of materials (packages, gems, Ruby/Node) of each image a service is running.
+omat bom <service> --out dir # Also save the lockfiles and audit ignores each BOM carries, under dir/<ami>/.
+omat bom <service> --role-name <name> [--bom-role-name <name>] # Assume <prefix>/roles/<name> in each account, not admin.
+
+omat --role-name <name> <command> # Assume the account role at <prefix>/roles/<name> instead of admin (or set OMAT_ROLE_NAME).
+
 omat help <subcommand> # See help for a specific sub-command.
 ```
