@@ -46,7 +46,6 @@ func RoleARN(ssmClient ssmiface.SSMAPI, roleParamName string) string {
 			util.Fatalf(CantFindRoleParam, "Couldn't find role parameter: %s\n", roleParamName)
 		}
 
-		fmt.Printf("Error looking up role parameter %s, got: %s\n", roleParamName, err.Error())
 		util.Fatalf(ErrorLookingUpRoleParam, "Error looking up role parameter %s, got: %s\n", roleParamName, err.Error())
 	}
 
